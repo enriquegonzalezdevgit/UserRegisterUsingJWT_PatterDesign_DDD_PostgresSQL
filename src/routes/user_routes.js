@@ -1,84 +1,87 @@
 const express = require('express');
-const router = express.Router();
 const UserService = require('../infraestructure/service/user_serviceImpl');
-const { verifyToken } = require('../utils/jwt');
+const { authenticateToken, requireOwner } = require('../middleware/authenticate');
 
+const router = express.Router();
+
+// El hash de la contraseña nunca sale de la API
+function toPublic({ password, ...user }) {
+  return user;
+}
+
+function validate(req, res, next) {
+  const { username, email, password } = req.body;
+  if (!username || !email || !password) {
+    return res.status(400).json({ message: 'username, email and password are required' });
+  }
+  next();
+}
+
+function handleError(res, error) {
+  if (error.cause?.code === '23505') {
+    return res.status(409).json({ message: 'username or email already in use' });
+  }
+  console.error(error.message);
+  res.status(500).json({ message: 'Internal server error' });
+}
+
+router.param('id', (req, res, next, id) => {
+  if (!/^\d{1,9}$/.test(id)) {
+    return res.status(400).json({ message: 'Invalid id' });
+  }
+  next();
+});
+
+// Registro: única ruta pública
+router.post('/', validate, async (req, res) => {
+  try {
+    res.status(201).json(toPublic(await UserService.createUser(req.body)));
+  } catch (error) {
+    handleError(res, error);
+  }
+});
+
+router.use(authenticateToken);
 
 router.get('/', async (req, res) => {
-    try {
-      const users = await UserService.getAllUsers();
-      res.json(users);
-    } catch (error) {
-      res.status(500).json({ message: error.message });
-    }
-  });
-
-// Middleware para proteger las rutas con autenticación JWT
-function authenticateToken(req, res, next) {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    
-    if (token == null) {
-      return res.sendStatus(401);
-    }
-    
-    try {
-      const decodedToken = verifyToken(token);
-      req.user = decodedToken;
-      next();
-    } catch (error) {
-      res.sendStatus(403);
-    }
+  try {
+    res.json((await UserService.getAllUsers()).map(toPublic));
+  } catch (error) {
+    handleError(res, error);
   }
-  
-  // Aplica el middleware de autenticación JWT a todas las rutas de user_routes.js
-  //router.use(authenticateToken);
+});
 
-
-
-router.get('/:id',authenticateToken,   async (req, res) => {
+router.get('/:id', async (req, res) => {
   try {
     const user = await UserService.getUserById(req.params.id);
-    if (user) {
-      res.json(user);
-    } else {
-      res.status(404).json({ message: 'User not found' });
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
     }
+    res.json(toPublic(user));
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    handleError(res, error);
   }
 });
 
-router.post('/', async (req, res) => {
+router.put('/:id', requireOwner, validate, async (req, res) => {
   try {
-    const user = req.body;
-    console.log(user);
-    const newUser = await UserService.createUser(user);
-    res.status(201).json(newUser);
+    const user = await UserService.updateUser(req.params.id, req.body);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    res.json(toPublic(user));
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    handleError(res, error);
   }
 });
 
-router.put('/:id',authenticateToken, async (req, res) => {
+router.delete('/:id', requireOwner, async (req, res) => {
   try {
-    const id = req.params.id;
-    const updatedUser = await UserService.updateUser(id, req.body);
-    res.json(updatedUser);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
-  }
-});
-
-router.delete('/:id',authenticateToken, async (req, res) => {
-  try {
-    const id = req.params.id;
-    await UserService.deleteUser(id);
+    await UserService.deleteUser(req.params.id);
     res.json({ message: 'User deleted' });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    handleError(res, error);
   }
 });
 
 module.exports = router;
-

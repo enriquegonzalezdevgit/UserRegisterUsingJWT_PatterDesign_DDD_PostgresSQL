@@ -26,7 +26,8 @@ class UserRepositoryImpl extends UserRepository {
   }
 
   async updateUser(id, user) {
-    const { username, email, password } = user;
+    const { username, email } = user;
+    const password = await bcrypt.encryptPassword(user.password);
     const queryText = 'UPDATE users SET username = $1, email = $2, password = $3 WHERE id = $4 RETURNING *';
     const { rows } = await db.query(queryText, [username, email, password, id]);
     return rows[0];

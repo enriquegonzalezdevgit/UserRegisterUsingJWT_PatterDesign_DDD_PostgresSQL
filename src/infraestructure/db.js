@@ -3,11 +3,11 @@ const { Pool } = require('pg');
 class Database {
   constructor() {
     this.pool = new Pool({
-      user: 'postgres',
-      host: 'localhost',
-      database: 'crud_users',
-      password: 'postgres',
-      port: 5432,
+      user: process.env.DB_USER || 'postgres',
+      host: process.env.DB_HOST || 'localhost',
+      database: process.env.DB_NAME || 'crud_users',
+      password: process.env.DB_PASSWORD,
+      port: Number(process.env.DB_PORT) || 5432,
     });
   }
 

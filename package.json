@@ -15,11 +15,15 @@
     "test": "tests"
   },
   "scripts": {
-    "start": "node src/index.js",  
-    "dev": "nodemon src/index.js"  
+    "start": "node --env-file=.env src/index.js",
+    "dev": "nodemon --env-file=.env src/index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.6"
   },
   "author": "",
   "license": "ISC",
-  "description": ""
+  "description": "API de usuarios con JWT, PostgreSQL y arquitectura por capas (DDD)"
 }
 
